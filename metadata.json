@@ -1,0 +1,8 @@
+{
+  "name": "Girlsplanner",
+  "description": "Plan with Positivity. Live with Purpose. An all-in-one personal life planning PWA for annual goals, calendar scheduling, habit tracking, tasks, vision boards, and mindful journaling.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

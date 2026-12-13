@@ -1,0 +1,281 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Private user account profile, theme preferences, settings, and entitlements.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "photoUrl": { "type": "string", "maxLength": 1000 },
+        "activeYearId": { "type": "string", "minLength": 4, "maxLength": 16, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "preferences": { "type": "object", "description": "Theme preset, custom colors, dark mode, timezone, notification prefs." },
+        "settings": { "type": "object", "description": "Application UI and calendar preferences." },
+        "entitlements": { "type": "object", "description": "Account tier and future template/lifetime entitlements." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "displayName", "activeYearId", "preferences", "settings", "entitlements", "createdAt", "updatedAt"]
+    },
+    "PlanningYear": {
+      "title": "PlanningYear",
+      "description": "An independent planning year container holding goals, tasks, habits, calendar events, vision boards, and journals.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 4, "maxLength": 16, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "year": { "type": "integer" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "themeWord": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "enum": ["active", "archived"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "year", "title", "status", "createdAt", "updatedAt"]
+    },
+    "AnnualGoal": {
+      "title": "AnnualGoal",
+      "description": "Measurable annual goal linked to life balance categories, milestones, tasks, and habits.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "yearId": { "type": "string", "minLength": 4, "maxLength": 16, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "category": { "type": "string", "enum": ["Career", "Finance", "Health & Fitness", "Personal Development", "Education", "Relationships", "Lifestyle", "Travel"] },
+        "startDate": { "type": "string", "maxLength": 32 },
+        "deadline": { "type": "string", "maxLength": 32 },
+        "priority": { "type": "string", "enum": ["Low", "Medium", "High", "Urgent"] },
+        "status": { "type": "string", "enum": ["Not Started", "In Progress", "On Track", "At Risk", "Completed", "Paused"] },
+        "targetValue": { "type": "number" },
+        "currentValue": { "type": "number" },
+        "unit": { "type": "string", "maxLength": 40 },
+        "completionPercentage": { "type": "number" },
+        "imageUrl": { "type": "string", "maxLength": 1000 },
+        "notes": { "type": "string", "maxLength": 3000 },
+        "milestones": { "type": "array" },
+        "progressHistory": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "yearId", "title", "category", "priority", "status", "targetValue", "currentValue", "completionPercentage", "createdAt", "updatedAt"]
+    },
+    "MonthlyMilestone": {
+      "title": "MonthlyMilestone",
+      "description": "Monthly checkpoint across the 12 months of a planning year.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "yearId": { "type": "string", "minLength": 4, "maxLength": 16, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "month": { "type": "integer" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "category": { "type": "string", "maxLength": 60 },
+        "goalId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["upcoming", "active", "completed", "delayed"] },
+        "dueDate": { "type": "string", "maxLength": 32 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "yearId", "month", "title", "status", "createdAt", "updatedAt"]
+    },
+    "TaskItem": {
+      "title": "TaskItem",
+      "description": "Actionable task with priority, subtasks, recurrence, reminders, and goal linkage.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "yearId": { "type": "string", "minLength": 4, "maxLength": 16, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "startDate": { "type": "string", "maxLength": 32 },
+        "deadline": { "type": "string", "maxLength": 32 },
+        "priority": { "type": "string", "enum": ["Low", "Medium", "High", "Urgent"] },
+        "category": { "type": "string", "maxLength": 60 },
+        "goalId": { "type": "string", "maxLength": 128 },
+        "milestoneId": { "type": "string", "maxLength": 128 },
+        "subtasks": { "type": "array" },
+        "notes": { "type": "string", "maxLength": 2000 },
+        "attachmentName": { "type": "string", "maxLength": 200 },
+        "attachmentUrl": { "type": "string", "maxLength": 1000 },
+        "recurrence": { "type": "string", "enum": ["none", "daily", "weekly", "monthly"] },
+        "reminderAt": { "type": "string", "maxLength": 40 },
+        "completed": { "type": "boolean" },
+        "completedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "yearId", "title", "priority", "category", "recurrence", "completed", "createdAt", "updatedAt"]
+    },
+    "HabitItem": {
+      "title": "HabitItem",
+      "description": "Trackable habit with schedule, frequency, color, icon, and optional linked goal.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "yearId": { "type": "string", "minLength": 4, "maxLength": 16, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "category": { "type": "string", "maxLength": 60 },
+        "color": { "type": "string", "maxLength": 32 },
+        "icon": { "type": "string", "maxLength": 40 },
+        "scheduleType": { "type": "string", "enum": ["daily", "weekly", "custom"] },
+        "customDays": { "type": "array" },
+        "targetFrequency": { "type": "integer" },
+        "goalId": { "type": "string", "maxLength": 128 },
+        "archived": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "yearId", "title", "category", "color", "icon", "scheduleType", "targetFrequency", "archived", "createdAt", "updatedAt"]
+    },
+    "HabitLog": {
+      "title": "HabitLog",
+      "description": "Daily completion record for a habit.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 160, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "yearId": { "type": "string", "minLength": 4, "maxLength": 16, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "habitId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "date": { "type": "string", "maxLength": 16 },
+        "completed": { "type": "boolean" },
+        "note": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "yearId", "habitId", "date", "completed", "createdAt", "updatedAt"]
+    },
+    "CalendarEvent": {
+      "title": "CalendarEvent",
+      "description": "Scheduled calendar event with timezone, category color, recurrence, and Google Calendar sync metadata.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "yearId": { "type": "string", "minLength": 4, "maxLength": 16, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "start": { "type": "string", "maxLength": 48 },
+        "end": { "type": "string", "maxLength": 48 },
+        "allDay": { "type": "boolean" },
+        "timezone": { "type": "string", "maxLength": 64 },
+        "category": { "type": "string", "maxLength": 60 },
+        "color": { "type": "string", "maxLength": 32 },
+        "goalId": { "type": "string", "maxLength": 128 },
+        "recurrence": { "type": "string", "enum": ["none", "daily", "weekly", "monthly", "yearly"] },
+        "reminderMinutes": { "type": "integer" },
+        "googleEventId": { "type": "string", "maxLength": 256 },
+        "syncStatus": { "type": "string", "enum": ["local", "synced", "error"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "yearId", "title", "start", "end", "allDay", "timezone", "category", "color", "recurrence", "syncStatus", "createdAt", "updatedAt"]
+    },
+    "VisionBoard": {
+      "title": "VisionBoard",
+      "description": "Visual inspiration board containing draggable, resizable cards linked to categories and goals.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "yearId": { "type": "string", "minLength": 4, "maxLength": 16, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "items": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "yearId", "title", "items", "createdAt", "updatedAt"]
+    },
+    "JournalEntry": {
+      "title": "JournalEntry",
+      "description": "Daily, weekly, monthly, yearly reflection or free-form note.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "yearId": { "type": "string", "minLength": 4, "maxLength": 16, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["daily", "weekly", "monthly", "yearly", "note"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "date": { "type": "string", "maxLength": 32 },
+        "content": { "type": "string", "maxLength": 10000 },
+        "prompts": { "type": "object" },
+        "mood": { "type": "string", "maxLength": 40 },
+        "goalId": { "type": "string", "maxLength": 128 },
+        "tags": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "yearId", "type", "title", "date", "content", "createdAt", "updatedAt"]
+    },
+    "IntegrationMeta": {
+      "title": "IntegrationMeta",
+      "description": "Non-secret integration connection metadata such as Google Calendar sync preferences.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "provider": { "type": "string", "enum": ["google_calendar", "google_sheets"] },
+        "connected": { "type": "boolean" },
+        "syncMode": { "type": "string", "enum": ["import", "export", "bidirectional"] },
+        "selectedCalendarId": { "type": "string", "maxLength": 200 },
+        "selectedCalendarName": { "type": "string", "maxLength": 200 },
+        "lastSyncAt": { "type": "string", "maxLength": 48 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "provider", "connected", "syncMode", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "User profile, theme preferences, settings, and entitlements isolated per user."
+    },
+    "/users/{userId}/years/{yearId}": {
+      "schema": { "$ref": "#/entities/PlanningYear" },
+      "description": "Planning year containers owned by the user."
+    },
+    "/users/{userId}/years/{yearId}/goals/{goalId}": {
+      "schema": { "$ref": "#/entities/AnnualGoal" },
+      "description": "Annual goals belonging to a user's planning year."
+    },
+    "/users/{userId}/years/{yearId}/monthlyMilestones/{milestoneId}": {
+      "schema": { "$ref": "#/entities/MonthlyMilestone" },
+      "description": "Monthly milestones across all 12 months for a planning year."
+    },
+    "/users/{userId}/years/{yearId}/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/TaskItem" },
+      "description": "Tasks and reminders belonging to a user's planning year."
+    },
+    "/users/{userId}/years/{yearId}/habits/{habitId}": {
+      "schema": { "$ref": "#/entities/HabitItem" },
+      "description": "Habits configured for a planning year."
+    },
+    "/users/{userId}/years/{yearId}/habitLogs/{logId}": {
+      "schema": { "$ref": "#/entities/HabitLog" },
+      "description": "Daily habit completion logs for a planning year."
+    },
+    "/users/{userId}/years/{yearId}/calendarEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/CalendarEvent" },
+      "description": "Calendar events for a planning year."
+    },
+    "/users/{userId}/years/{yearId}/visionBoards/{boardId}": {
+      "schema": { "$ref": "#/entities/VisionBoard" },
+      "description": "Vision boards for a planning year."
+    },
+    "/users/{userId}/years/{yearId}/journals/{entryId}": {
+      "schema": { "$ref": "#/entities/JournalEntry" },
+      "description": "Journal entries and notes for a planning year."
+    },
+    "/users/{userId}/integrations/{integrationId}": {
+      "schema": { "$ref": "#/entities/IntegrationMeta" },
+      "description": "Non-secret integration metadata (e.g., Google Calendar sync preferences)."
+    }
+  }
+}

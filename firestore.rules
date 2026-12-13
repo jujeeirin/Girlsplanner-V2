@@ -1,0 +1,603 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Global Hardened Primitives
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidYearId(yearId) {
+      return yearId is string && yearId.size() >= 4 && yearId.size() <= 16 && yearId.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isValidCategory(cat) {
+      return cat in [
+        'Career',
+        'Finance',
+        'Health & Fitness',
+        'Personal Development',
+        'Education',
+        'Relationships',
+        'Lifestyle',
+        'Travel'
+      ];
+    }
+
+    function isValidPriority(p) {
+      return p in ['Low', 'Medium', 'High', 'Urgent'];
+    }
+
+    function isValidGoalStatus(s) {
+      return s in ['Not Started', 'In Progress', 'On Track', 'At Risk', 'Completed', 'Paused'];
+    }
+
+    function userExists(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    function yearExists(userId, yearId) {
+      return exists(/databases/$(database)/documents/users/$(userId)/years/$(yearId));
+    }
+
+    // Entity Validation Blueprints (Anti-Update-Gap)
+    function isValidUserAccount(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'displayName', 'activeYearId', 'preferences',
+          'settings', 'entitlements', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'displayName', 'email', 'photoUrl', 'activeYearId',
+          'preferences', 'settings', 'entitlements', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && isValidOptionalString(data, 'email', 200)
+        && isValidOptionalString(data, 'photoUrl', 1000)
+        && isValidYearId(data.activeYearId)
+        && data.preferences is map
+        && data.preferences.keys().size() <= 30
+        && data.settings is map
+        && data.settings.keys().size() <= 30
+        && data.entitlements is map
+        && data.entitlements.keys().hasAll(['plan'])
+        && data.entitlements.plan in ['free', 'lifetime', 'pro_templates']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPlanningYear(data, userId, yearId) {
+      return data.keys().hasAll(['id', 'ownerId', 'year', 'title', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'year', 'title', 'themeWord', 'status', 'createdAt', 'updatedAt'])
+        && data.id == yearId
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.year is int && data.year >= 2000 && data.year <= 2150
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && isValidOptionalString(data, 'themeWord', 80)
+        && data.status in ['active', 'archived']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAnnualGoal(data, userId, yearId, goalId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'yearId', 'title', 'category', 'priority',
+          'status', 'targetValue', 'currentValue', 'completionPercentage',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'yearId', 'title', 'description', 'category',
+          'startDate', 'deadline', 'priority', 'status', 'targetValue',
+          'currentValue', 'unit', 'completionPercentage', 'imageUrl',
+          'notes', 'milestones', 'progressHistory', 'createdAt', 'updatedAt'
+        ])
+        && data.id == goalId
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.yearId == yearId
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 180
+        && isValidOptionalString(data, 'description', 2000)
+        && isValidCategory(data.category)
+        && isValidOptionalString(data, 'startDate', 32)
+        && isValidOptionalString(data, 'deadline', 32)
+        && isValidPriority(data.priority)
+        && isValidGoalStatus(data.status)
+        && (data.targetValue is int || data.targetValue is float) && data.targetValue >= 0
+        && (data.currentValue is int || data.currentValue is float) && data.currentValue >= 0
+        && isValidOptionalString(data, 'unit', 40)
+        && (data.completionPercentage is int || data.completionPercentage is float)
+        && data.completionPercentage >= 0 && data.completionPercentage <= 100
+        && isValidOptionalString(data, 'imageUrl', 1000)
+        && isValidOptionalString(data, 'notes', 3000)
+        && (!('milestones' in data) || (data.milestones is list && data.milestones.size() <= 24 && (data.milestones.size() == 0 || data.milestones[0] is map)))
+        && (!('progressHistory' in data) || (data.progressHistory is list && data.progressHistory.size() <= 40 && (data.progressHistory.size() == 0 || data.progressHistory[0] is map)))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMonthlyMilestone(data, userId, yearId, milestoneId) {
+      return data.keys().hasAll(['id', 'ownerId', 'yearId', 'month', 'title', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'yearId', 'month', 'title', 'description', 'category', 'goalId', 'status', 'dueDate', 'createdAt', 'updatedAt'])
+        && data.id == milestoneId
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.yearId == yearId
+        && data.month is int && data.month >= 1 && data.month <= 12
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 180
+        && isValidOptionalString(data, 'description', 1000)
+        && isValidOptionalString(data, 'category', 60)
+        && isValidOptionalString(data, 'goalId', 128)
+        && data.status in ['upcoming', 'active', 'completed', 'delayed']
+        && isValidOptionalString(data, 'dueDate', 32)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTask(data, userId, yearId, taskId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'yearId', 'title', 'priority',
+          'category', 'recurrence', 'completed', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'yearId', 'title', 'description', 'startDate',
+          'deadline', 'priority', 'category', 'goalId', 'milestoneId',
+          'subtasks', 'notes', 'attachmentName', 'attachmentUrl',
+          'recurrence', 'reminderAt', 'completed', 'completedAt',
+          'createdAt', 'updatedAt'
+        ])
+        && data.id == taskId
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.yearId == yearId
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && isValidOptionalString(data, 'description', 2000)
+        && isValidOptionalString(data, 'startDate', 32)
+        && isValidOptionalString(data, 'deadline', 32)
+        && isValidPriority(data.priority)
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 60
+        && isValidOptionalString(data, 'goalId', 128)
+        && isValidOptionalString(data, 'milestoneId', 128)
+        && (!('subtasks' in data) || (data.subtasks is list && data.subtasks.size() <= 25 && (data.subtasks.size() == 0 || data.subtasks[0] is map)))
+        && isValidOptionalString(data, 'notes', 2000)
+        && isValidOptionalString(data, 'attachmentName', 200)
+        && isValidOptionalString(data, 'attachmentUrl', 1000)
+        && data.recurrence in ['none', 'daily', 'weekly', 'monthly']
+        && isValidOptionalString(data, 'reminderAt', 40)
+        && data.completed is bool
+        && isValidOptionalString(data, 'completedAt', 40)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidHabit(data, userId, yearId, habitId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'yearId', 'title', 'category', 'color',
+          'icon', 'scheduleType', 'targetFrequency', 'archived',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'yearId', 'title', 'category', 'color',
+          'icon', 'scheduleType', 'customDays', 'targetFrequency',
+          'goalId', 'archived', 'createdAt', 'updatedAt'
+        ])
+        && data.id == habitId
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.yearId == yearId
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 60
+        && data.color is string && data.color.size() >= 1 && data.color.size() <= 32
+        && data.icon is string && data.icon.size() >= 1 && data.icon.size() <= 40
+        && data.scheduleType in ['daily', 'weekly', 'custom']
+        && (!('customDays' in data) || (data.customDays is list && data.customDays.size() <= 7 && (data.customDays.size() == 0 || data.customDays[0] is int)))
+        && data.targetFrequency is int && data.targetFrequency >= 1 && data.targetFrequency <= 31
+        && isValidOptionalString(data, 'goalId', 128)
+        && data.archived is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidHabitLog(data, userId, yearId, logId) {
+      return data.keys().hasAll(['id', 'ownerId', 'yearId', 'habitId', 'date', 'completed', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'yearId', 'habitId', 'date', 'completed', 'note', 'createdAt', 'updatedAt'])
+        && data.id == logId
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.yearId == yearId
+        && data.habitId is string && data.habitId.size() >= 1 && data.habitId.size() <= 128
+        && data.date is string && data.date.size() == 10
+        && data.completed is bool
+        && isValidOptionalString(data, 'note', 500)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCalendarEvent(data, userId, yearId, eventId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'yearId', 'title', 'start', 'end', 'allDay',
+          'timezone', 'category', 'color', 'recurrence', 'syncStatus',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'yearId', 'title', 'description', 'start', 'end',
+          'allDay', 'timezone', 'category', 'color', 'goalId', 'recurrence',
+          'reminderMinutes', 'googleEventId', 'syncStatus', 'createdAt', 'updatedAt'
+        ])
+        && data.id == eventId
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.yearId == yearId
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && isValidOptionalString(data, 'description', 2000)
+        && data.start is string && data.start.size() >= 4 && data.start.size() <= 48
+        && data.end is string && data.end.size() >= 4 && data.end.size() <= 48
+        && data.allDay is bool
+        && data.timezone is string && data.timezone.size() >= 1 && data.timezone.size() <= 64
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 60
+        && data.color is string && data.color.size() >= 1 && data.color.size() <= 32
+        && isValidOptionalString(data, 'goalId', 128)
+        && data.recurrence in ['none', 'daily', 'weekly', 'monthly', 'yearly']
+        && (!('reminderMinutes' in data) || (data.reminderMinutes is int && data.reminderMinutes >= 0 && data.reminderMinutes <= 43200))
+        && isValidOptionalString(data, 'googleEventId', 256)
+        && data.syncStatus in ['local', 'synced', 'error']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVisionBoard(data, userId, yearId, boardId) {
+      return data.keys().hasAll(['id', 'ownerId', 'yearId', 'title', 'items', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'yearId', 'title', 'description', 'items', 'createdAt', 'updatedAt'])
+        && data.id == boardId
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.yearId == yearId
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && isValidOptionalString(data, 'description', 1000)
+        && data.items is list && data.items.size() <= 40
+        && (data.items.size() == 0 || data.items[0] is map)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidJournalEntry(data, userId, yearId, entryId) {
+      return data.keys().hasAll(['id', 'ownerId', 'yearId', 'type', 'title', 'date', 'content', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'yearId', 'type', 'title', 'date', 'content', 'prompts', 'mood', 'goalId', 'tags', 'createdAt', 'updatedAt'])
+        && data.id == entryId
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.yearId == yearId
+        && data.type in ['daily', 'weekly', 'monthly', 'yearly', 'note']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.date is string && data.date.size() >= 4 && data.date.size() <= 32
+        && data.content is string && data.content.size() <= 10000
+        && (!('prompts' in data) || (data.prompts is map && data.prompts.keys().size() <= 10))
+        && isValidOptionalString(data, 'mood', 40)
+        && isValidOptionalString(data, 'goalId', 128)
+        && (!('tags' in data) || (data.tags is list && data.tags.size() <= 10 && (data.tags.size() == 0 || data.tags[0] is string)))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidIntegrationMeta(data, userId, integrationId) {
+      return data.keys().hasAll(['id', 'ownerId', 'provider', 'connected', 'syncMode', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'provider', 'connected', 'syncMode',
+          'selectedCalendarId', 'selectedCalendarName', 'lastSyncAt',
+          'createdAt', 'updatedAt'
+        ])
+        && data.id == integrationId
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.provider in ['google_calendar', 'google_sheets']
+        && data.connected is bool
+        && data.syncMode in ['import', 'export', 'bidirectional']
+        && isValidOptionalString(data, 'selectedCalendarId', 200)
+        && isValidOptionalString(data, 'selectedCalendarName', 200)
+        && isValidOptionalString(data, 'lastSyncAt', 48)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Collection Rules
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isVerifiedOwner(userId)
+        && isValidUserAccount(incoming(), userId)
+        && incoming().entitlements.plan == 'free'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isVerifiedOwner(userId)
+        && isValidUserAccount(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().entitlements == existing().entitlements
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'email', 'photoUrl', 'activeYearId',
+          'preferences', 'settings', 'updatedAt'
+        ]);
+      allow delete: if false;
+
+      match /integrations/{integrationId} {
+        allow get: if isValidId(userId) && isValidId(integrationId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(integrationId)
+          && isVerifiedOwner(userId)
+          && isValidIntegrationMeta(incoming(), userId, integrationId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && userExists(userId);
+        allow update: if isValidId(userId) && isValidId(integrationId)
+          && isVerifiedOwner(userId)
+          && isValidIntegrationMeta(incoming(), userId, integrationId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().provider == existing().provider
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'connected', 'syncMode', 'selectedCalendarId',
+            'selectedCalendarName', 'lastSyncAt', 'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && isValidId(integrationId) && isVerifiedOwner(userId);
+      }
+
+      match /years/{yearId} {
+        allow get: if isValidId(userId) && isValidYearId(yearId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidYearId(yearId)
+          && isVerifiedOwner(userId)
+          && isValidPlanningYear(incoming(), userId, yearId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && userExists(userId);
+        allow update: if isValidId(userId) && isValidYearId(yearId)
+          && isVerifiedOwner(userId)
+          && isValidPlanningYear(incoming(), userId, yearId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().year == existing().year
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'themeWord', 'status', 'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && isValidYearId(yearId) && isVerifiedOwner(userId);
+
+        match /goals/{goalId} {
+          allow get: if isValidId(userId) && isValidYearId(yearId) && isValidId(goalId) && isOwner(userId);
+          allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+          allow create: if isValidId(userId) && isValidYearId(yearId) && isValidId(goalId)
+            && isVerifiedOwner(userId)
+            && isValidAnnualGoal(incoming(), userId, yearId, goalId)
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time
+            && yearExists(userId, yearId);
+          allow update: if isValidId(userId) && isValidYearId(yearId) && isValidId(goalId)
+            && isVerifiedOwner(userId)
+            && isValidAnnualGoal(incoming(), userId, yearId, goalId)
+            && incoming().id == existing().id
+            && incoming().ownerId == existing().ownerId
+            && incoming().yearId == existing().yearId
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'description', 'category', 'startDate', 'deadline',
+              'priority', 'status', 'targetValue', 'currentValue', 'unit',
+              'completionPercentage', 'imageUrl', 'notes', 'milestones',
+              'progressHistory', 'updatedAt'
+            ]);
+          allow delete: if isValidId(userId) && isValidYearId(yearId) && isValidId(goalId) && isVerifiedOwner(userId);
+        }
+
+        match /monthlyMilestones/{milestoneId} {
+          allow get: if isValidId(userId) && isValidYearId(yearId) && isValidId(milestoneId) && isOwner(userId);
+          allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+          allow create: if isValidId(userId) && isValidYearId(yearId) && isValidId(milestoneId)
+            && isVerifiedOwner(userId)
+            && isValidMonthlyMilestone(incoming(), userId, yearId, milestoneId)
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time
+            && yearExists(userId, yearId);
+          allow update: if isValidId(userId) && isValidYearId(yearId) && isValidId(milestoneId)
+            && isVerifiedOwner(userId)
+            && isValidMonthlyMilestone(incoming(), userId, yearId, milestoneId)
+            && incoming().id == existing().id
+            && incoming().ownerId == existing().ownerId
+            && incoming().yearId == existing().yearId
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'month', 'title', 'description', 'category', 'goalId',
+              'status', 'dueDate', 'updatedAt'
+            ]);
+          allow delete: if isValidId(userId) && isValidYearId(yearId) && isValidId(milestoneId) && isVerifiedOwner(userId);
+        }
+
+        match /tasks/{taskId} {
+          allow get: if isValidId(userId) && isValidYearId(yearId) && isValidId(taskId) && isOwner(userId);
+          allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+          allow create: if isValidId(userId) && isValidYearId(yearId) && isValidId(taskId)
+            && isVerifiedOwner(userId)
+            && isValidTask(incoming(), userId, yearId, taskId)
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time
+            && yearExists(userId, yearId);
+          allow update: if isValidId(userId) && isValidYearId(yearId) && isValidId(taskId)
+            && isVerifiedOwner(userId)
+            && isValidTask(incoming(), userId, yearId, taskId)
+            && incoming().id == existing().id
+            && incoming().ownerId == existing().ownerId
+            && incoming().yearId == existing().yearId
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'description', 'startDate', 'deadline', 'priority',
+              'category', 'goalId', 'milestoneId', 'subtasks', 'notes',
+              'attachmentName', 'attachmentUrl', 'recurrence', 'reminderAt',
+              'completed', 'completedAt', 'updatedAt'
+            ]);
+          allow delete: if isValidId(userId) && isValidYearId(yearId) && isValidId(taskId) && isVerifiedOwner(userId);
+        }
+
+        match /habits/{habitId} {
+          allow get: if isValidId(userId) && isValidYearId(yearId) && isValidId(habitId) && isOwner(userId);
+          allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+          allow create: if isValidId(userId) && isValidYearId(yearId) && isValidId(habitId)
+            && isVerifiedOwner(userId)
+            && isValidHabit(incoming(), userId, yearId, habitId)
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time
+            && yearExists(userId, yearId);
+          allow update: if isValidId(userId) && isValidYearId(yearId) && isValidId(habitId)
+            && isVerifiedOwner(userId)
+            && isValidHabit(incoming(), userId, yearId, habitId)
+            && incoming().id == existing().id
+            && incoming().ownerId == existing().ownerId
+            && incoming().yearId == existing().yearId
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'category', 'color', 'icon', 'scheduleType',
+              'customDays', 'targetFrequency', 'goalId', 'archived', 'updatedAt'
+            ]);
+          allow delete: if isValidId(userId) && isValidYearId(yearId) && isValidId(habitId) && isVerifiedOwner(userId);
+        }
+
+        match /habitLogs/{logId} {
+          allow get: if isValidId(userId) && isValidYearId(yearId) && isValidId(logId) && isOwner(userId);
+          allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+          allow create: if isValidId(userId) && isValidYearId(yearId) && isValidId(logId)
+            && isVerifiedOwner(userId)
+            && isValidHabitLog(incoming(), userId, yearId, logId)
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time
+            && yearExists(userId, yearId);
+          allow update: if isValidId(userId) && isValidYearId(yearId) && isValidId(logId)
+            && isVerifiedOwner(userId)
+            && isValidHabitLog(incoming(), userId, yearId, logId)
+            && incoming().id == existing().id
+            && incoming().ownerId == existing().ownerId
+            && incoming().yearId == existing().yearId
+            && incoming().habitId == existing().habitId
+            && incoming().date == existing().date
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['completed', 'note', 'updatedAt']);
+          allow delete: if isValidId(userId) && isValidYearId(yearId) && isValidId(logId) && isVerifiedOwner(userId);
+        }
+
+        match /calendarEvents/{eventId} {
+          allow get: if isValidId(userId) && isValidYearId(yearId) && isValidId(eventId) && isOwner(userId);
+          allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+          allow create: if isValidId(userId) && isValidYearId(yearId) && isValidId(eventId)
+            && isVerifiedOwner(userId)
+            && isValidCalendarEvent(incoming(), userId, yearId, eventId)
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time
+            && yearExists(userId, yearId);
+          allow update: if isValidId(userId) && isValidYearId(yearId) && isValidId(eventId)
+            && isVerifiedOwner(userId)
+            && isValidCalendarEvent(incoming(), userId, yearId, eventId)
+            && incoming().id == existing().id
+            && incoming().ownerId == existing().ownerId
+            && incoming().yearId == existing().yearId
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'description', 'start', 'end', 'allDay', 'timezone',
+              'category', 'color', 'goalId', 'recurrence', 'reminderMinutes',
+              'googleEventId', 'syncStatus', 'updatedAt'
+            ]);
+          allow delete: if isValidId(userId) && isValidYearId(yearId) && isValidId(eventId) && isVerifiedOwner(userId);
+        }
+
+        match /visionBoards/{boardId} {
+          allow get: if isValidId(userId) && isValidYearId(yearId) && isValidId(boardId) && isOwner(userId);
+          allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+          allow create: if isValidId(userId) && isValidYearId(yearId) && isValidId(boardId)
+            && isVerifiedOwner(userId)
+            && isValidVisionBoard(incoming(), userId, yearId, boardId)
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time
+            && yearExists(userId, yearId);
+          allow update: if isValidId(userId) && isValidYearId(yearId) && isValidId(boardId)
+            && isVerifiedOwner(userId)
+            && isValidVisionBoard(incoming(), userId, yearId, boardId)
+            && incoming().id == existing().id
+            && incoming().ownerId == existing().ownerId
+            && incoming().yearId == existing().yearId
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'description', 'items', 'updatedAt'
+            ]);
+          allow delete: if isValidId(userId) && isValidYearId(yearId) && isValidId(boardId) && isVerifiedOwner(userId);
+        }
+
+        match /journals/{entryId} {
+          allow get: if isValidId(userId) && isValidYearId(yearId) && isValidId(entryId) && isOwner(userId);
+          allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+          allow create: if isValidId(userId) && isValidYearId(yearId) && isValidId(entryId)
+            && isVerifiedOwner(userId)
+            && isValidJournalEntry(incoming(), userId, yearId, entryId)
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time
+            && yearExists(userId, yearId);
+          allow update: if isValidId(userId) && isValidYearId(yearId) && isValidId(entryId)
+            && isVerifiedOwner(userId)
+            && isValidJournalEntry(incoming(), userId, yearId, entryId)
+            && incoming().id == existing().id
+            && incoming().ownerId == existing().ownerId
+            && incoming().yearId == existing().yearId
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'type', 'title', 'date', 'content', 'prompts', 'mood',
+              'goalId', 'tags', 'updatedAt'
+            ]);
+          allow delete: if isValidId(userId) && isValidYearId(yearId) && isValidId(entryId) && isVerifiedOwner(userId);
+        }
+      }
+    }
+  }
+}
